@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Catch the golden basket for a sacrifice of space</title>
+<style>
+  body { margin:0; font-family: Arial, sans-serif; overflow:hidden; background:#87CEEB; }
+  canvas { display:block; background:#87CEEB; }
+  #overlay {
+    position:absolute; top:0; left:0; width:100%; height:100%;
+    display:flex; align-items:center; justify-content:center;
+    background: rgba(0,0,0,0.7); color:white; flex-direction:column;
+    font-size: 36px; z-index: 10; text-align:center;
+  }
+  #overlay button {
+    margin-top:20px; font-size:24px; padding:10px 20px; cursor:pointer;
+  }
+  #title {
+    position:absolute; top:20px; left:50%; transform:translateX(-50%);
+    font-size:28px; font-weight:bold; color:#FFD700; text-shadow:2px 2px 4px black;
+    text-align:center;
+  }
+  #warning {
+    position:absolute; top:90px; /* slightly lower */
+    left:50%; transform:translateX(-50%);
+    font-size:20px; font-weight:bold; color:red;
+    text-align:center;
+  }
+</style>
+</head>
+<body>
+
+<div id="overlay">
+  <div>🍎 Fruit Sacrifice Deluxe 🍎</div>
+  <button id="startBtn">Start Game</button>
+</div>
+
+<div id="title">🍏 Catch the golden fruit for extra points but there is a catch!! 🍏</div>
+<div id="warning">⚠️ Don't pick the black glowing fruit!</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// Overlay & Start button
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('startBtn');
+
+// Basket
+let basket = { x: canvas.width / 2 - 60, y: canvas.height - 80, width: 120, height: 60, image: new Image(), shrinking:0 };
+basket.image.src = 'https://i.ibb.co/6yYw5qX/basket.png';
+
+// Game variables
+let fruits = [];
+let score = 0;
+let highScore = localStorage.getItem('fruitHighScore') || 0;
+let gameRunning = false;
+
+// Fruit images
+const fruitImages = {};
+const fruitList = {
+  apple: 'https://i.ibb.co/d0R0xj7/apple.png',
+  banana: 'https://i.ibb.co/L0g0x1v/banana.png',
+  orange: 'https://i.ibb.co/j3v1c7w/orange.png',
+  gold: 'https://i.ibb.co/m1k2d4h/gold.png',
+  black: 'https://i.ibb.co/9sKZ7ZB/black-fruit.png'
+};
+for (let f in fruitList){
+  fruitImages[f] = new Image();
+  fruitImages[f].src = fruitList[f];
+}
+
+// Spawn fruits
+function spawnFruit(){
+  const types = ['apple','banana','orange'];
+  let isGolden = Math.random() < 0.3;
+  let isBlack = false;
+
+  if(score >= 30){
+    let baseChance = 0.02 + (score-30)*0.0005;
+    if(score >=150) baseChance += 0.05;
+    if(Math.random() < Math.min(baseChance,0.25)) isBlack = true;
+  }
+
+  let type = 'apple';
+  if(isBlack) type = 'black';
+  else if(isGolden) type = 'gold';
+  else type = types[Math.floor(Math.random()*types.length)];
+
+  fruits.push({
+    x: Math.random()*(canvas.width-60),
+    y: -60,
+    size: 60,
+    type: type,
+    speed: 3 + Math.random()*2
+  });
+}
+
+// Draw basket
+function drawBasket(){
+  if(basket.image.complete){
+    ctx.drawImage(basket.image, basket.x, basket.y, basket.width, basket.height);
+  }
+  if(basket.shrinking > 0){
+    ctx.strokeStyle = 'yellow';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(basket.x-5, basket.y-5, basket.width+10, basket.height+10);
+  }
+}
+
+// Draw fruits
+function drawFruits(){
+  fruits.forEach(f=>{
+    if(fruitImages[f.type].complete){
+      if(f.type==='gold'){
+        ctx.save();
+        ctx.shadowColor='yellow'; ctx.shadowBlur=20;
+        ctx.drawImage(fruitImages[f.type], f.x, f.y, f.size, f.size);
+        ctx.restore();
+      } else if(f.type==='black'){
+        ctx.save();
+        ctx.shadowColor='black'; ctx.shadowBlur=20;
+        ctx.drawImage(fruitImages[f.type], f.x, f.y, f.size, f.size);
+        ctx.restore();
+      } else ctx.drawImage(fruitImages[f.type], f.x, f.y, f.size, f.size);
+    }
+  });
+}
+
+// Move fruits
+function moveFruits(){
+  fruits.forEach(f=> f.y += f.speed);
+  fruits = fruits.filter(f=> f.y < canvas.height + 50);
+}
+
+// Check collisions
+function checkCatch(){
+  fruits.forEach((f,i)=>{
+    if(f.x < basket.x + basket.width &&
+       f.x + f.size > basket.x &&
+       f.y + f.size > basket.y &&
+       f.y < basket.y + basket.height){
+         if(f.type==='black'){
+           endGame(false);
+         } else if(f.type==='gold'){
+           basket.shrinking=250; // basket shrinks longer
+           basket.width=80; 
+           score+=5;
+           for(let j=0;j<10;j++){
+             ctx.fillStyle='yellow';
+             ctx.fillRect(f.x+Math.random()*f.size,f.y+Math.random()*f.size,5,5);
+           }
+         } else score+=1;
+         fruits.splice(i,1);
+    }
+  });
+}
+
+// Controls
+document.addEventListener('keydown', e=>{
+  if(!gameRunning) return;
+  if(e.key==='ArrowLeft') basket.x -= 40;
+  if(e.key==='ArrowRight') basket.x += 40;
+});
+
+// Start game
+startBtn.addEventListener('click', ()=>{
+  overlay.style.display='none';
+  gameRunning = true;
+  score = 0; fruits = [];
+});
+
+// End game
+function endGame(win){
+  gameRunning = false;
+  if(score>highScore){ highScore=score; localStorage.setItem('fruitHighScore',highScore); }
+  overlay.style.display='flex';
+  overlay.innerHTML = win ? `🎉 You Win! Score: ${score} <br>High Score: ${highScore}` : `💀 Game Over! Score: ${score} <br>High Score: ${highScore}`;
+  const btn = document.createElement('button'); btn.innerText='Restart'; overlay.appendChild(btn);
+  btn.addEventListener('click', ()=>{ overlay.style.display='none'; gameRunning=true; score=0; fruits=[]; });
+}
+
+// Game loop
+function gameLoop(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(gameRunning){
+    if(Math.random()<0.04) spawnFruit();
+    drawBasket();
+    drawFruits();
+    moveFruits();
+    checkCatch();
+    if(basket.shrinking>0){ basket.shrinking--; if(basket.shrinking===0) basket.width=120; }
+    if(score>=450) endGame(true);
+  }
+  ctx.fillStyle='black';
+  ctx.font='28px Arial';
+  ctx.fillText('Score: '+score,20,50);
+  ctx.fillText('High Score: '+highScore,20,90);
+
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>
